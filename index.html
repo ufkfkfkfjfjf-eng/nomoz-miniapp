@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Namoz Vaqtlari</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --card2:#162032; --text:#f8fafc; --muted:#94a3b8; --accent:#10b981; --border:rgba(148,163,184,0.18); }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); padding-bottom:84px; }
+    header { padding:16px; background:linear-gradient(135deg,#064e3b,#0f172a); border-bottom:1px solid var(--border); }
+    header h1 { margin:0 0 4px; font-size:18px; }
+    header p { margin:0; font-size:12px; color:#cbd5e1; }
+    .container { padding:14px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; }
+    select, input, button { font-family:inherit; font-size:14px; border-radius:10px; border:1px solid var(--border); }
+    select, input { width:100%; padding:10px 12px; background:var(--card2); color:var(--text); margin-bottom:10px; }
+    button { padding:8px 12px; background:var(--accent); color:#052e16; font-weight:600; border:none; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+    .time-box { background:var(--card2); padding:10px; border-radius:10px; display:flex; justify-content:space-between; font-size:14px; }
+    .time-box strong { color:#34d399; }
+    .list-item { background:var(--card2); border:1px solid var(--border); border-radius:12px; padding:11px 12px; margin-bottom:8px; }
+    .row-top { display:flex; justify-content:space-between; gap:8px; font-weight:600; }
+    .muted { color:var(--muted); font-size:12px; margin-top:4px; }
+    .dua-ar { font-size:18px; line-height:1.7; text-align:right; color:#a7f3d0; margin:8px 0; }
+    .nav { position:fixed; bottom:0; left:0; right:0; background:var(--card2); border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(5,1fr); padding:6px 4px; gap:4px; }
+    .nav button { background:transparent; color:var(--muted); padding:6px 2px; font-size:11px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+    .nav button.active { background:rgba(16,185,129,0.15); color:#34d399; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🕌 Namoz Vaqtlari & Islomiy Markaz</h1>
+    <p id="today-info">Yuklanmoqda...</p>
+  </header>
+  <div class="container">
+    <section id="tab-prayer">
+      <div class="card">
+        <label for="region-select" class="muted" style="display:block;margin-bottom:6px;">Viloyatni tanlang (12 ta viloyat):</label>
+        <select id="region-select"></select>
+        <div id="prayer-status" class="muted">Bugungi vaqtlar yuklanmoqda...</div>
+      </div>
+      <div id="prayer-times" class="grid-2"></div>
+    </section>
+    <section id="tab-ramadan" class="hidden">
+      <div class="card">
+        <h3 style="margin:0 0 6px;">🌙 2027-yil Ro‘za (Ramazon) oyi</h3>
+        <p class="muted" style="margin:0 0 8px;">Taxminiy sana: 2027-yil 8-fevral — 9-mart.</p>
+        <div id="ramadan-countdown" style="font-weight:600;color:#34d399;"></div>
+      </div>
+      <div id="ramadan-days"></div>
+    </section>
+    <section id="tab-duas" class="hidden">
+      <div class="card">
+        <div class="row-top"><span>🌅 Saharlik duosi</span><button onclick="copyText('saharlik-text')">Nusxalash</button></div>
+        <div class="dua-ar">نَوَيْتُ أَنْ أَصُومَ صَوْمَ شَهْرِ رَمَضَانَ مِنَ الْفَجْرِ إِلَى الْمَغْرِبِ خَالِصًا لِلَّهِ تَعَالَى</div>
+        <div id="saharlik-text" style="font-size:14px;">Navaytu an asuma sovma shahri Ramazona minal fajri ilal mag‘ribi, xolisan lillahi ta’ala. Allohu akbar.</div>
+      </div>
+      <div class="card">
+        <div class="row-top"><span>🌇 Iftorlik duosi</span><button onclick="copyText('iftorlik-text')">Nusxalash</button></div>
+        <div class="dua-ar">اللَّهُمَّ لَكَ صُمْتُ وَبِكَ آمَنْتُ وَعَلَيْكَ تَوَكَّلْتُ وَعَلَى رِزْقِكَ أَفْطَرْتُ</div>
+        <div id="iftorlik-text" style="font-size:14px;">Allohumma laka sumtu va bika amantu va ’alayka tavakkaltu va ’ala rizqika aftartu, fag‘firli ya g‘offaruma qoddamtu va ma axxortu.</div>
+      </div>
+    </section>
+    <section id="tab-names" class="hidden">
+      <div class="card"><input type="text" id="search-names" placeholder="99 ismdan qidirish..." /></div>
+      <div id="names-list"></div>
+    </section>
+    <section id="tab-surahs" class="hidden">
+      <div class="card"><input type="text" id="search-surahs" placeholder="114 suradan qidirish..." /></div>
+      <div id="surahs-list"></div>
+    </section>
+  </div>
+  <nav class="nav">
+    <button class="active" data-tab="tab-prayer" onclick="switchTab(this)">🕌<span>Vaqtlari</span></button>
+    <button data-tab="tab-ramadan" onclick="switchTab(this)">🌙<span>2027 Ro‘za</span></button>
+    <button data-tab="tab-duas" onclick="switchTab(this)">🤲<span>Duolar</span></button>
+    <button data-tab="tab-names" onclick="switchTab(this)">✨<span>99 Ism</span></button>
+    <button data-tab="tab-surahs" onclick="switchTab(this)">📖<span>114 Sura</span></button>
+  </nav>
+  <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+
+    const REGIONS = [
+      { name: "Farg‘ona", apiCity: "Fergana" },
+      { name: "Toshkent", apiCity: "Tashkent" },
+      { name: "Andijon", apiCity: "Andijan" },
+      { name: "Namangan", apiCity: "Namangan" },
+      { name: "Samarqand", apiCity: "Samarkand" },
+      { name: "Buxoro", apiCity: "Bukhara" },
+      { name: "Navoiy", apiCity: "Navoiy" },
+      { name: "Qashqadaryo (Qarshi)", apiCity: "Karshi" },
+      { name: "Surxondaryo (Termiz)", apiCity: "Termez" },
+      { name: "Jizzax", apiCity: "Jizzakh" },
+      { name: "Sirdaryo (Guliston)", apiCity: "Guliston" },
+      { name: "Xorazm (Urganch)", apiCity: "Urgench" }
+    ];
+
+    const NAMES_99 = [
+      "Ar-Rohman — Mehribon", "Ar-Rohiym — Rahmli", "Al-Malik — Podshoh", "Al-Quddus — Muqaddas",
+      "As-Salom — Salomatlik beruvchi", "Al-Mu’min — Ishonch beruvchi", "Al-Muhaymin — Kuzatuvchi",
+      "Al-Aziz — Qudrat sohibi", "Al-Jabbor — G‘olib, isloh etuvchi", "Al-Mutakabbir — Buyuklikda yagona",
+      "Al-Xoliq — Yaratuvchi", "Al-Bori’ — Yo‘qdan bor qiluvchi", "Al-Musovvir — Shakl beruvchi",
+      "Al-G‘offor — Ko‘p mag‘firat qiluvchi", "Al-Qahhor — Barcha narsaga g‘olib", "Al-Vahhob — Ko‘p in’om etuvchi",
+      "Ar-Rozzoq — Rizq beruvchi", "Al-Fattoh — Ochuvchi, hukm qiluvchi", "Al-Aliym — Biluvchi",
+      "Al-Qobiz — Qabz qiluvchi", "Al-Bosiz — Keng qiluvchi", "Al-Xofiz — Pasaytiruvchi",
+      "Ar-Rofi’ — Ko‘taruvchi", "Al-Mu’izz — Aziz qiluvchi", "Al-Muzill — Xor qiluvchi",
+      "As-Samiy’ — Eshituvchi", "Al-Basir — Ko‘ruvchi", "Al-Hakam — Hakam",
+      "Al-Adl — Adolatli", "Al-Latiyf — Lutf ko‘rsatuvchi", "Al-Xobir — Xabardor",
+      "Al-Haliym — Halim", "Al-Aziym — Ulug‘", "Al-G‘ofur — Mag‘firatli",
+      "Ash-Shakur — Shukrni mukofotlovchi", "Al-Aliy — Oliy", "Al-Kabiyr — Katta, buyuk",
+      "Al-Hafiz — Saqlovchi", "Al-Muqiyt — Oziqlantiruvchi", "Al-Hasiyb — Hisob-kitob qiluvchi",
+      "Al-Jaliyl — Jalol sohibi", "Al-Kariym — Karim, saxiy", "Ar-Roqiyb — Kuzatib turuvchi",
+      "Al-Mujiyb — Duolarni ijobat qiluvchi", "Al-Vosiy’ — Keng qamrovli", "Al-Hakiym — Hikmatli",
+      "Al-Vadud — Mehribon, sevuvchi", "Al-Majiyd — Shon-sharaf sohibi", "Al-Bo’is — Tiriltiruvchi",
+      "Ash-Shahiyd — Guvoh bo‘luvchi", "Al-Haqq — Haqiqat", "Al-Vakiyl — Vakil, tayanch",
+      "Al-Qoviy — Kuchli, qudratli", "Al-Matiyn — Mustahkam", "Al-Valiy — Do‘st, homiy",
+      "Al-Hamiyd — Maqtalgan", "Al-Muhsiy — Hisobga oluvchi", "Al-Mubdiy — Boshlovchi",
+      "Al-Mu’iyd — Qaytaruvchi", "Al-Muhyiy — Tiriltiruvchi", "Al-Mumiýt — O‘ldiruvchi",
+      "Al-Hayy — Tirik", "Al-Qoyyum — Qoim", "Al-Vojid — Topuvchi",
+      "Al-Mojid — Ulug‘vorlik egasi", "Al-Vohid — Yagona", "Al-Ahad — Zotida yagona",
+      "As-Somad — Ehtiyojlar tushadigan Zot", "Al-Qodir — Qodir", "Al-Muqtadir — Quvvatli",
+      "Al-Muqoddim — Oldinga o‘tkazuvchi", "Al-Mu’axxir — Orqaga suruvchi", "Al-Avval — Avvalgi",
+      "Al-Oxir — Oxirgi", "Az-Zohir — Zohir, oshkor", "Al-Botin — Botin, yashirin",
+      "Al-Voliy — Boshqaruvchi", "Al-Muta’oliy — Yuksak", "Al-Barr — Yaxshilik qiluvchi",
+      "At-Tavvob — Tavbalarni qabul qiluvchi", "Al-Muntaqim — Intiqom oluvchi", "Al-Afuvv — Afv etuvchi",
+      "Ar-Ro’uf — Mehribon, shafqatli", "Molikul-Mulk — Mulk egasi", "Zul-Jaloli val-Ikrom — Ulug‘vorlik va ikrom egasi",
+      "Al-Muqsit — Adolat bilan hukm yurituvchi", "Al-Jomi’ — Jamlovchi", "Al-G‘oniy — Boy, behojat",
+      "Al-Mug‘niy — Boy qiluvchi", "Al-Moni’ — Man etuvchi", "Az-Zorr — Zarar yetkazishga qodir",
+      "An-Nofi’ — Manfa’at beruvchi", "An-Nur — Nur", "Al-Hodiy — Hidoyat qiluvchi",
+      "Al-Badiy’ — O‘xshashisiz yaratuvchi", "Al-Boqiy — Boqiy, abadiy", "Al-Voris — Voris bo‘luvchi",
+      "Ar-Roshiyd — To‘g‘ri yo‘lga boshlovchi", "As-Sobur — Sabrli"
+    ];
+
+    const SURAHS_114 = [
+      "Fotiha (7 oyat, Makka)", "Baqara (286 oyat, Madina)", "Oli Imron (200 oyat, Madina)", "Niso (176 oyat, Madina)",
+      "Moida (120 oyat, Madina)", "An’om (165 oyat, Makka)", "A’rof (206 oyat, Makka)", "Anfol (75 oyat, Madina)",
+      "Tavba (129 oyat, Madina)", "Yunus (109 oyat, Makka)", "Hud (123 oyat, Makka)", "Yusuf (111 oyat, Makka)",
+      "Ra’d (43 oyat, Madina)", "Ibrohim (52 oyat, Makka)", "Hijr (99 oyat, Makka)", "Nahl (128 oyat, Makka)",
+      "Isro (111 oyat, Makka)", "Kahf (110 oyat, Makka)", "Maryam (98 oyat, Makka)", "Toha (135 oyat, Makka)",
+      "Anbiyo (112 oyat, Makka)", "Haj (78 oyat, Madina)", "Mu’minun (118 oyat, Makka)", "Nur (64 oyat, Madina)",
+      "Furqon (77 oyat, Makka)", "Shuaro (227 oyat, Makka)", "Naml (93 oyat, Makka)", "Qasas (88 oyat, Makka)",
+      "Ankabut (69 oyat, Makka)", "Rum (60 oyat, Makka)", "Luqmon (34 oyat, Makka)", "Sajda (30 oyat, Makka)",
+      "Ahzob (73 oyat, Madina)", "Saba’ (54 oyat, Makka)", "Fotir (45 oyat, Makka)", "Yosin (83 oyat, Makka)",
+      "Soffat (182 oyat, Makka)", "Sod (88 oyat, Makka)", "Zumar (75 oyat, Makka)", "G‘ofir (85 oyat, Makka)",
+      "Fussilat (54 oyat, Makka)", "Sho‘ro (53 oyat, Makka)", "Zuxruf (89 oyat, Makka)", "Duxon (59 oyat, Makka)",
+      "Josiya (37 oyat, Makka)", "Ahqof (35 oyat, Makka)", "Muhammad (38 oyat, Madina)", "Fath (29 oyat, Madina)",
+      "Hujurot (18 oyat, Madina)", "Qof (45 oyat, Makka)", "Zoriyot (60 oyat, Makka)", "Tur (49 oyat, Makka)",
+      "Najm (62 oyat, Makka)", "Qamar (55 oyat, Makka)", "Rohman (78 oyat, Madina)", "Voqe’a (96 oyat, Makka)",
+      "Hadid (29 oyat, Madina)", "Mujodala (22 oyat, Madina)", "Hashr (24 oyat, Madina)", "Mumtahana (13 oyat, Madina)",
+      "Soff (14 oyat, Madina)", "Jumu’a (11 oyat, Madina)", "Munofiqun (11 oyat, Madina)", "Tag‘obun (18 oyat, Madina)",
+      "Taloq (12 oyat, Madina)", "Tahrim (12 oyat, Madina)", "Mulk (30 oyat, Makka)", "Qalam (52 oyat, Makka)",
+      "Al-Haaqqoh (52 oyat, Makka)", "Ma’orij (44 oyat, Makka)", "Nuh (28 oyat, Makka)", "Jin (28 oyat, Makka)",
+      "Muzzammil (20 oyat, Makka)", "Muddassir (56 oyat, Makka)", "Qiyomat (40 oyat, Makka)", "Inson (31 oyat, Madina)",
+      "Mursalot (50 oyat, Makka)", "Naba’ (40 oyat, Makka)", "Nazi’ot (46 oyat, Makka)", "Abasa (42 oyat, Makka)",
+      "Takvir (29 oyat, Makka)", "Infitor (19 oyat, Makka)", "Mutoffifun (36 oyat, Makka)", "Inshiqoq (25 oyat, Makka)",
+      "Buruj (22 oyat, Makka)", "Toriq (17 oyat, Makka)", "A’lo (19 oyat, Makka)", "G‘oshiya (26 oyat, Makka)",
+      "Fajr (30 oyat, Makka)", "Balad (20 oyat, Makka)", "Shams (15 oyat, Makka)", "Layl (21 oyat, Makka)",
+      "Zuho (11 oyat, Makka)", "Sharh (8 oyat, Makka)", "Tiyn (8 oyat, Makka)", "Alaq (19 oyat, Makka)",
+      "Qadr (5 oyat, Makka)", "Bayyina (8 oyat, Madina)", "Zalzala (8 oyat, Madina)", "Adiyat (11 oyat, Makka)",
+      "Qori’a (11 oyat, Makka)", "Takasur (8 oyat, Makka)", "Asr (3 oyat, Makka)", "Humaza (9 oyat, Makka)",
+      "Fil (5 oyat, Makka)", "Quraysh (4 oyat, Makka)", "Mo’un (7 oyat, Makka)", "Kavsar (3 oyat, Makka)",
+      "Kofirun (6 oyat, Makka)", "Nasr (3 oyat, Madina)", "Masad (5 oyat, Makka)", "Ixlos (4 oyat, Makka)",
+      "Falaq (5 oyat, Makka)", "Nos (6 oyat, Makka)"
+    ];
+
+    const regionSelect = document.getElementById("region-select");
+    const savedRegion = localStorage.getItem("selected_region") || "Farg‘ona";
+    REGIONS.forEach(r => {
+      const opt = document.createElement("option");
+      opt.value = r.apiCity;
+      opt.textContent = r.name;
+      if (r.name === savedRegion) opt.selected = true;
+      regionSelect.appendChild(opt);
+    });
+
+    function formatDateUz(d = new Date()) {
+      return d.toLocaleDateString("uz-UZ", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+    }
+    document.getElementById("today-info").textContent = "Bugun: " + formatDateUz();
+
+    async function loadPrayerTimes() {
+      const apiCity = regionSelect.value;
+      const chosen = REGIONS.find(x => x.apiCity === apiCity);
+      if (chosen) localStorage.setItem("selected_region", chosen.name);
+
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, "0");
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const yyyy = now.getFullYear();
+      const cacheKey = `prayer_${apiCity}_${dd}-${mm}-${yyyy}`;
+      const statusEl = document.getElementById("prayer-status");
+      const gridEl = document.getElementById("prayer-times");
+
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        renderTimings(JSON.parse(cached));
+        statusEl.textContent = `${chosen.name} — ${dd}.${mm}.${yyyy} (kunlik ma’lumot yangilangan)`;
+        return;
+      }
+
+      try {
+        statusEl.textContent = "Vaqtlar yangilanmoqda...";
+        const res = await fetch(`https://api.aladhan.com/v1/timingsByCity/${dd}-${mm}-${yyyy}?city=${encodeURIComponent(apiCity)}&country=Uzbekistan&method=2`);
+        const json = await res.json();
+        const t = json.data.timings;
+        localStorage.setItem(cacheKey, JSON.stringify(t));
+        renderTimings(t);
+        statusEl.textContent = `${chosen.name} — ${dd}.${mm}.${yyyy} (avtomatik yangilandi)`;
+      } catch (e) {
+        statusEl.textContent = "Internet ulanishini tekshiring, vaqtlarni yuklab bo‘lmadi.";
+        gridEl.innerHTML = "";
+      }
+    }
+
+    function renderTimings(t) {
+      const items = [
+        ["🌅 Bomdod", t.Fajr],
+        ["☀️ Quyosh", t.Sunrise],
+        ["🕛 Peshin", t.Dhuhr],
+        ["🌤 Asr", t.Asr],
+        ["🌇 Shom", t.Maghrib],
+        ["🌙 Xufton", t.Isha]
+      ];
+      document.getElementById("prayer-times").innerHTML = items.map(([label, val]) =>
+        `<div class="time-box"><span>${label}</span><strong>${val}</strong></div>`
+      ).join("");
+    }
+
+    regionSelect.addEventListener("change", loadPrayerTimes);
+    loadPrayerTimes();
+
+    function initRamadan2027() {
+      const start = new Date(2027, 1, 8);
+      const end = new Date(2027, 2, 9);
+      const now = new Date();
+      const diffDays = Math.ceil((start - now) / (1000 * 60 * 60 * 24));
+      const cdEl = document.getElementById("ramadan-countdown");
+      if (diffDays > 0) cdEl.textContent = `2027-yil Ramazon oyiga ${diffDays} kun qoldi.`;
+      else if (now >= start && now <= end) cdEl.textContent = "Hozir 2027-yil Ramazon oyi davom etmoqda!";
+      else cdEl.textContent = "2027-yil Ramazon oyi taqvimi (8-fevral — 9-mart).";
+
+      let html = "";
+      for (let i = 0; i < 30; i++) {
+        const d = new Date(2027, 1, 8 + i);
+        const label = d.toLocaleDateString("uz-UZ", { month: "short", day: "numeric", weekday: "short" });
+        html += `<div class="list-item"><div class="row-top"><span>${i + 1}-kun (${label})</span><span>Saharlik / Iftorlik</span></div><div class="muted">Bomdod va Shom vaqtlariga moslanadi.</div></div>`;
+      }
+      document.getElementById("ramadan-days").innerHTML = html;
+    }
+    initRamadan2027();
+
+    function renderNames(filter = "") {
+      const q = filter.trim().toLowerCase();
+      document.getElementById("names-list").innerHTML = NAMES_99
+        .map((item, idx) => ({ num: idx + 1, text: item }))
+        .filter(x => x.text.toLowerCase().includes(q) || String(x.num) === q)
+        .map(x => `<div class="list-item"><div class="row-top"><span>${x.num}. ${x.text}</span></div></div>`)
+        .join("");
+    }
+    document.getElementById("search-names").addEventListener("input", e => renderNames(e.target.value));
+    renderNames();
+
+    function renderSurahs(filter = "") {
+      const q = filter.trim().toLowerCase();
+      document.getElementById("surahs-list").innerHTML = SURAHS_114
+        .map((item, idx) => ({ num: idx + 1, text: item }))
+        .filter(x => x.text.toLowerCase().includes(q) || String(x.num) === q)
+        .map(x => `<div class="list-item"><div class="row-top"><span>${x.num}-sura: ${x.text}</span></div></div>`)
+        .join("");
+    }
+    document.getElementById("search-surahs").addEventListener("input", e => renderSurahs(e.target.value));
+    renderSurahs();
+
+    function switchTab(btn) {
+      document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll("section").forEach(s => s.classList.add("hidden"));
+      document.getElementById(btn.dataset.tab).classList.remove("hidden");
+    }
+
+    function copyText(id) {
+      const text = document.getElementById(id).innerText;
+      navigator.clipboard?.writeText(text);
+      if (window.Telegram?.WebApp?.showPopup) {
+        window.Telegram.WebApp.showPopup({ title: "Nusxalandi", message: "Duo matni nusxalandi.", buttons: [{ type: "ok" }] });
+      }
+    }
+  </script>
+</body>
+</html>
